@@ -23,3 +23,8 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+
+# Generated index / benchmark output
+MEMORY.md
+bench/results.json
+prompts*.jsonl

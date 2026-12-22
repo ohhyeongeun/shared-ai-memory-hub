@@ -94,7 +94,9 @@ class SharedMemoryHubTests(unittest.TestCase):
         )
         lines = [json.loads(line) for line in proc.stdout.strip().splitlines()]
         self.assertEqual(len(lines), 3)
-        self.assertEqual(len(lines[1]["result"]["tools"]), 5)
+        names = {t["name"] for t in lines[1]["result"]["tools"]}
+        self.assertTrue({"save_memory", "search_memories", "get_shared_context", "save_conversation_note",
+                         "get_stats", "get_memory_index", "get_memory"} <= names)
         self.assertIn("conversations", lines[2]["result"]["content"][0]["text"])
 
     def test_http_openapi_and_bearer_auth(self) -> None:

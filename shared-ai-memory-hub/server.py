@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -9,7 +10,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from shared_db import DEFAULT_DB_PATH, SharedMemoryDB
+from shared_db import DEFAULT_DB_PATH, INDEX_DEFAULT_MAX_CHARS, SharedMemoryDB
+
+INDEX_MAX_CHARS = int(os.environ.get("SHARED_MEMORY_INDEX_MAX_CHARS", str(INDEX_DEFAULT_MAX_CHARS)))
 
 
 def build_openapi_spec(server_url: str = "http://127.0.0.1:8000") -> dict[str, Any]:
@@ -17,7 +20,7 @@ def build_openapi_spec(server_url: str = "http://127.0.0.1:8000") -> dict[str, A
         "openapi": "3.1.0",
         "info": {
             "title": "Shared AI Memory Hub (Gemini / ChatGPT / Claude)",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "description": "Gemini, ChatGPT, Claude가 하나의 SQLite 장기기억과 대화 기록을 함께 공유하는 API",
         },
         "servers": [{"url": server_url}],
@@ -36,8 +39,30 @@ def build_openapi_spec(server_url: str = "http://127.0.0.1:8000") -> dict[str, A
                     "parameters": [
                         {"name": "q", "in": "query", "schema": {"type": "string"}},
                         {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 8}},
+                        {"name": "include_index", "in": "query", "schema": {"type": "integer", "default": 1}, "description": "1이면 MEMORY.md 목차를 앞에 붙인다"},
                     ],
                     "responses": {"200": {"description": "OK"}},
+                }
+            },
+            "/api/index": {
+                "get": {
+                    "operationId": "getMemoryIndex",
+                    "summary": "MEMORY.md 목차 조회 (대화 시작 때 먼저 읽기)",
+                    "parameters": [
+                        {"name": "max_chars", "in": "query", "schema": {"type": "integer", "default": INDEX_DEFAULT_MAX_CHARS}},
+                        {"name": "rebuild", "in": "query", "schema": {"type": "integer", "default": 0}},
+                    ],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            },
+            "/api/memories/{id}": {
+                "get": {
+                    "operationId": "getMemory",
+                    "summary": "목차의 #번호로 기억 한 건 열기",
+                    "parameters": [
+                        {"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}},
+                    ],
+                    "responses": {"200": {"description": "OK"}, "404": {"description": "Not found"}},
                 }
             },
             "/api/search": {
@@ -126,7 +151,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .msg { padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; }
   .msg.user { background: #dbeafe; align-self: flex-end; max-width: 90%; }
   .msg.assistant { background: #fff; border: 1px solid var(--border); align-self: flex-start; max-width: 92%; }
-  .pre-box { background: #0f172a; color: #e2e8f0; padding: 9px; border-radius: 8px; font-size: 12px; white-space: pre-wrap; max-height: 150px; overflow-y: auto; display: none; }
+  .pre-box { background: #0f172a; color: #e2e8f0; padding: 9px; border-radius: 8px; font-size: 12px; white-space: pre-wrap; max-height: 320px; overflow-y: auto; display: none; }
 </style>
 </head>
 <body>
@@ -143,7 +168,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <button class="chip" data-src="claude" onclick="setSource('claude')">Claude</button>
   <span style="flex:1"></span>
   <a href="/openapi.json" target="_blank" class="chip" style="text-decoration:none;">OpenAPI 스펙 (ChatGPT용)</a>
-  <button class="secondary" onclick="window.open('/api/export','_blank')">JSON 백업</button>
+  <button class="secondary" onclick="downloadExport()">JSON 백업</button>
+  <button class="secondary" onclick="setKey()" id="keyBtn">API 키</button>
 </div>
 
 <div class="container">
@@ -180,6 +206,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <input id="searchQ" placeholder="전체 AI 통합 검색어..." />
       <button class="secondary" onclick="doSearch()">검색</button>
       <button class="secondary" onclick="loadCtx()">공용 컨텍스트</button>
+    </div>
+    <div class="row">
+      <button class="secondary" onclick="loadIndex(false)">목차 (MEMORY.md)</button>
+      <button class="secondary" onclick="loadIndex(true)">목차 다시 만들기</button>
     </div>
     <div class="pre-box" id="ctxBox"></div>
   </section>
@@ -228,10 +258,46 @@ function badge(src) {
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 }
+// SHARED_MEMORY_API_KEY를 설정한 서버는 모든 /api 요청에 Authorization 헤더가 필요하다.
+// 키는 이 브라우저의 localStorage에만 저장되고, 'API 키' 버튼에서 지울 수 있다.
+const KEY_STORE = 'sharedMemoryHubApiKey';
+function authHeaders(extra={}) {
+  const key = localStorage.getItem(KEY_STORE) || '';
+  return key ? {...extra, 'Authorization': `Bearer ${key}`} : {...extra};
+}
+function setKey() {
+  const cur = localStorage.getItem(KEY_STORE) || '';
+  const v = prompt('API 키를 입력하세요 (비우면 저장된 키를 지웁니다):', cur ? '••••' : '');
+  if (v === null || v === '••••') return false;
+  if (v.trim()) localStorage.setItem(KEY_STORE, v.trim()); else localStorage.removeItem(KEY_STORE);
+  return true;
+}
+async function rawFetch(url, opts={}) {
+  const go = () => fetch(url, {...opts, headers: authHeaders({'Content-Type':'application/json', ...(opts.headers||{})})});
+  let r = await go();
+  if (r.status === 401 && setKey()) r = await go();
+  return r;
+}
 async function api(url, opts={}) {
-  const r = await fetch(url, {headers:{'Content-Type':'application/json'}, ...opts});
+  const r = await rawFetch(url, opts);
   if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || r.statusText);
   return r.json();
+}
+async function downloadExport() {
+  const r = await rawFetch('/api/export');
+  if (!r.ok) { alert('백업을 받지 못했습니다: ' + r.status); return; }
+  const blob = await r.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `shared_memory_backup_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+async function loadIndex(rebuild) {
+  const r = await api(`/api/index?rebuild=${rebuild ? 1 : 0}`);
+  const b = document.getElementById('ctxBox');
+  b.style.display = 'block';
+  b.textContent = r.index + `\n\n(${r.chars}자 / 상한 ${r.max_chars}자 · 표시 ${r.shown} · 빠짐 ${r.omitted} · 중복 합침 ${r.duplicates_merged} · 오래됨 ${r.stale})`;
 }
 async function setSource(src) {
   currentSource = src;
@@ -336,7 +402,9 @@ async function loadCtx() {
   b.style.display = 'block';
   b.textContent = r.context || '(일치하는 공용 장기기억이 없습니다.)';
 }
-Promise.all([refreshStats(), loadConvs(), loadMems()]);
+Promise.all([refreshStats(), loadConvs(), loadMems()]).catch(e => {
+  document.getElementById('statsBar').textContent = '불러오지 못했습니다: ' + e.message + ' (API 키를 확인하세요)';
+});
 </script>
 </body>
 </html>
@@ -357,15 +425,17 @@ def make_handler(db: SharedMemoryDB, api_key: str | None = None):
             self.wfile.write(payload)
 
         def _check_auth(self, path: str) -> bool:
+            # "/"(대시보드 HTML)와 OpenAPI 스펙은 키 없이 열리고, 데이터는 모두 키가 필요하다.
             if not api_key or path in {"/", "/openapi.json"}:
                 return True
             auth = self.headers.get("Authorization", "")
-            return auth == f"Bearer {api_key}"
+            return hmac.compare_digest(auth.encode("utf-8"), f"Bearer {api_key}".encode("utf-8"))
 
         def _read_json(self) -> Any:
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length > 0 else b"{}"
-            return json.loads(raw.decode("utf-8"))
+            # utf-8-sig: PowerShell 5 등이 붙이는 BOM이 있어도 읽는다.
+            return json.loads(raw.decode("utf-8-sig") or "{}")
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             print(f"[HTTP] {self.address_string()} - {format % args}")
@@ -398,12 +468,32 @@ def make_handler(db: SharedMemoryDB, api_key: str | None = None):
                 elif m := re.fullmatch(r"/api/conversations/(\d+)", path):
                     conv = db.get_conversation(int(m.group(1)))
                     self._send_json(conv if conv else {"error": "Not found"}, 200 if conv else 404)
+                elif path == "/api/index":
+                    self._send_json(db.get_memory_index(
+                        max_chars=int(qs.get("max_chars", [str(INDEX_MAX_CHARS)])[0]),
+                        rebuild=qs.get("rebuild", ["0"])[0] in {"1", "true"},
+                    ))
+                elif path == "/MEMORY.md":
+                    payload = (db.get_memory_index(max_chars=INDEX_MAX_CHARS)["index"] + "\n").encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/markdown; charset=utf-8")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                elif m := re.fullmatch(r"/api/memories/(\d+)", path):
+                    mem = db.get_memory(int(m.group(1)))
+                    self._send_json(mem if mem else {"error": "Not found"}, 200 if mem else 404)
                 elif path == "/api/memories":
                     self._send_json(db.list_memories(source_agent=qs.get("source", ["all"])[0], category=qs.get("category", [None])[0]))
                 elif path == "/api/search":
                     self._send_json(db.search(qs.get("q", [""])[0], source=qs.get("source", ["all"])[0], limit=int(qs.get("limit", ["20"])[0])))
                 elif path == "/api/context":
-                    ctx = db.build_shared_context(qs.get("q", [""])[0], limit=int(qs.get("limit", ["8"])[0]))
+                    ctx = db.build_shared_context(
+                        qs.get("q", [""])[0],
+                        limit=int(qs.get("limit", ["8"])[0]),
+                        include_index=qs.get("include_index", ["1"])[0] in {"1", "true"},
+                        index_max_chars=INDEX_MAX_CHARS,
+                    )
                     self._send_json({"context": ctx})
                 elif path == "/api/export":
                     self._send_json(db.export_all())
@@ -457,6 +547,11 @@ def make_handler(db: SharedMemoryDB, api_key: str | None = None):
                     self._send_json(db.import_chatgpt_export(body))
                 elif path == "/api/import/claude":
                     self._send_json(db.import_claude_export(body))
+                elif path == "/api/index/rebuild":
+                    self._send_json(db.get_memory_index(
+                        max_chars=int(body.get("max_chars", INDEX_MAX_CHARS)),
+                        rebuild=True,
+                    ))
                 else:
                     self._send_json({"error": "Not found"}, 404)
             except Exception as exc:

@@ -10,7 +10,7 @@ New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
 $cfgPath = Join-Path $cfgDir "claude_desktop_config.json"
 
 $cfg = if (Test-Path $cfgPath) {
-    Get-Content $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    (Get-Content $cfgPath -Raw -Encoding UTF8).TrimStart([char]0xFEFF) | ConvertFrom-Json
 } else {
     [PSCustomObject]@{}
 }
@@ -28,7 +28,10 @@ $serverEntry = [PSCustomObject]@{
 }
 
 $cfg.mcpServers | Add-Member -Force -MemberType NoteProperty -Name "shared-ai-memory" -Value $serverEntry
-$cfg | ConvertTo-Json -Depth 10 | Set-Content -Path $cfgPath -Encoding UTF8
+# Windows PowerShell 5.1's "Set-Content -Encoding UTF8" adds a BOM, which can break
+# claude_desktop_config.json. Write UTF-8 without BOM instead (works on PowerShell 5.1 and 7).
+$json = $cfg | ConvertTo-Json -Depth 10
+[System.IO.File]::WriteAllText($cfgPath, $json, (New-Object System.Text.UTF8Encoding $false))
 
 Write-Host "Claude Desktop MCP config updated: $cfgPath" -ForegroundColor Green
 Get-Content $cfgPath -Raw

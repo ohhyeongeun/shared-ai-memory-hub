@@ -1,0 +1,83 @@
+
+=== 잡다한 기억 0건 추가 (전체 활성 23건) ===
+목차 주입: 필요한 기억이 목차에 보이는 비율
+  상한  1500자 → 실제  1298자,  19줄 | 명시 질문 80% · 암시 질문 100%
+  상한  3000자 → 실제  1371자,  21줄 | 명시 질문 100% · 암시 질문 100%
+  상한  6000자 → 실제  1371자,  21줄 | 명시 질문 100% · 암시 질문 100%
+검색 도구: 검색했을 때 상위 10개에 드는 비율 (명시 / 암시)
+  whole_question  0% / 0%
+  model_query     30% / 20%
+  ideal_query     100% / 100%
+  or_whole_question 100% / 60%
+  or_model_query  100% / 60%
+  목차 3000자에 빠진 핵심 기억: 없음
+목차 3000자 + 검색 (명시 / 암시), 검색어는 model_query
+  current_search@0.3     100% / 100%
+  current_search@0.6     100% / 100%
+  current_search@0.9     100% / 100%
+  or_search@0.3          100% / 100%
+  or_search_only@0.3     30% / 18%
+  or_search@0.6          100% / 100%
+  or_search_only@0.6     60% / 36%
+  or_search@0.9          100% / 100%
+  or_search_only@0.9     90% / 54%
+검색만 있을 때 기대치 = 검색할 확률 × 위 비율(model_query)
+  p_call=0.3 → 명시 9% · 암시 6%
+  p_call=0.6 → 명시 18% · 암시 12%
+  p_call=0.9 → 명시 27% · 암시 18%
+
+=== 잡다한 기억 200건 추가 (전체 활성 223건) ===
+목차 주입: 필요한 기억이 목차에 보이는 비율
+  상한  1500자 → 실제  1300자,  19줄 | 명시 질문 60% · 암시 질문 80%
+  상한  3000자 → 실제  2774자,  46줄 | 명시 질문 70% · 암시 질문 90%
+  상한  6000자 → 실제  5751자, 101줄 | 명시 질문 80% · 암시 질문 100%
+검색 도구: 검색했을 때 상위 10개에 드는 비율 (명시 / 암시)
+  whole_question  0% / 0%
+  model_query     30% / 20%
+  ideal_query     100% / 100%
+  or_whole_question 100% / 60%
+  or_model_query  100% / 60%
+  목차 3000자에 빠진 핵심 기억: budget, gemini_role, novel, py313
+목차 3000자 + 검색 (명시 / 암시), 검색어는 model_query
+  current_search@0.3     73% / 93%
+  current_search@0.6     76% / 96%
+  current_search@0.9     79% / 99%
+  or_search@0.3          79% / 93%
+  or_search_only@0.3     30% / 18%
+  or_search@0.6          88% / 96%
+  or_search_only@0.6     60% / 36%
+  or_search@0.9          97% / 99%
+  or_search_only@0.9     90% / 54%
+검색만 있을 때 기대치 = 검색할 확률 × 위 비율(model_query)
+  p_call=0.3 → 명시 9% · 암시 6%
+  p_call=0.6 → 명시 18% · 암시 12%
+  p_call=0.9 → 명시 27% · 암시 18%
+
+=== 잡다한 기억 1000건 추가 (전체 활성 1023건) ===
+목차 주입: 필요한 기억이 목차에 보이는 비율
+  상한  1500자 → 실제  1308자,  19줄 | 명시 질문 60% · 암시 질문 80%
+  상한  3000자 → 실제  2728자,  45줄 | 명시 질문 60% · 암시 질문 80%
+  상한  6000자 → 실제  5759자, 101줄 | 명시 질문 60% · 암시 질문 80%
+검색 도구: 검색했을 때 상위 10개에 드는 비율 (명시 / 암시)
+  whole_question  0% / 0%
+  model_query     30% / 20%
+  ideal_query     100% / 100%
+  or_whole_question 100% / 60%
+  or_model_query  100% / 60%
+  목차 3000자에 빠진 핵심 기억: budget, deadline_ad, gemini_role, novel, py313
+목차 3000자 + 검색 (명시 / 암시), 검색어는 model_query
+  current_search@0.3     63% / 86%
+  current_search@0.6     66% / 92%
+  current_search@0.9     69% / 98%
+  or_search@0.3          72% / 86%
+  or_search_only@0.3     30% / 18%
+  or_search@0.6          84% / 92%
+  or_search_only@0.6     60% / 36%
+  or_search@0.9          96% / 98%
+  or_search_only@0.9     90% / 54%
+검색만 있을 때 기대치 = 검색할 확률 × 위 비율(model_query)
+  p_call=0.3 → 명시 9% · 암시 6%
+  p_call=0.6 → 명시 18% · 암시 12%
+  p_call=0.9 → 명시 27% · 암시 18%
+
+→ bench/results.json
