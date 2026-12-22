@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "shared-ai-memory": {
+      "command": "python",
+      "args": [
+        "C:/path/to/shared_ai_memory_hub/mcp_server.py"
+      ],
+      "env": {
+        "SHARED_MEMORY_DB_PATH": "C:/path/to/shared_ai_memory_hub/shared_memory.db"
+      }
+    }
+  }
+}

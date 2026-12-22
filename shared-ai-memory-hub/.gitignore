@@ -1,0 +1,25 @@
+# SQLite databases (keep personal conversations/memories private!)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Secrets & environment
+.env
+.env.*
+
+# Exported personal chat logs
+*conversations.json
+backup*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# OS
+.DS_Store
+Thumbs.db
