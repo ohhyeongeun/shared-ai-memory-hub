@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -349,9 +350,13 @@ def make_handler(db: SharedMemoryDB, api_key: str | None = None):
             payload = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+            origin = self.headers.get("Origin", "")
+            allowed = {o.strip() for o in os.environ.get("SHARED_MEMORY_CORS_ORIGINS", "").split(",") if o.strip()}
+            if origin in allowed or re.fullmatch(r"https?://(localhost|127\.0\.0\.1)(:\d+)?", origin):
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
@@ -360,7 +365,7 @@ def make_handler(db: SharedMemoryDB, api_key: str | None = None):
             if not api_key or path in {"/", "/openapi.json"}:
                 return True
             auth = self.headers.get("Authorization", "")
-            return auth == f"Bearer {api_key}"
+            return hmac.compare_digest(auth, f"Bearer {api_key}")
 
         def _read_json(self) -> Any:
             length = int(self.headers.get("Content-Length", "0"))
